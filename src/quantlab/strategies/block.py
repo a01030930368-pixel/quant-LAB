@@ -7,8 +7,8 @@
     rules:
       kind: declarative
       block:
-        kinds: [kr_block_new]    # event kinds that count (quantlab.data.dart_block.KINDS)
-        min_change: 0.0          # the report's increase in holding, %p, at least this
+        kinds: [kr_block_first]  # event kinds that count (quantlab.data.dart_block.KINDS)
+        min_change: 0.0          # the event's value at least this (0 for kr_block_first)
         slots: 10                # each position holds 1/slots of equity
         park: "069500"           # equity not in a position is held here
     parameters:
@@ -16,7 +16,7 @@
 
 A signal fires at the close of the session on which a counting report became public (received after
 the previous session), for a stock that is an index member that day, has a close and is not already
-held; it fills at the next open. When more stocks signal than there are free slots, the larger increase
+held; it fills at the next open. When more stocks signal than there are free slots, the larger value
 goes first (then the symbol, for a fixed order). A stock whose exit day brings a new counting report
 is kept for another `hold_days` (the exit and the new entry would cancel out). Events are read through `MarketView.events`, which
 shows nothing dated after the bar.
@@ -31,7 +31,7 @@ import numpy as np
 from quantlab.strategies.base import MarketView, PartialWeights, Strategy
 
 KEYS = ("kinds", "min_change", "slots", "park")
-KINDS = ("kr_block_buy", "kr_block_new")
+KINDS = ("kr_block_first", "kr_block_buy", "kr_block_new")   # the last two: 1.0.0 only (D-048)
 
 
 def validate_block(cfg: Any, symbols: list[str]) -> list[str]:

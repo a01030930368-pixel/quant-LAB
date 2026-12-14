@@ -124,7 +124,9 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
         if not block_counts["reports"]:
             fatal.append("DART: no 5% holding reports for any member (download not finished?)")
         elif not block_counts["short_form"]:
-            fatal.append(f"DART: no short-form (약식) 5% reports among {block_counts['reports']}: the report_tp layout differs")
+            fatal.append(f"DART: no short-form (약식) 5% reports among {block_counts['reports']}: the report_nm layout differs")
+        elif block_counts["first_day"] > "2011-01-01":
+            fatal.append(f"DART: 5% reports only from {block_counts['first_day']}: no history for 2010-2019")
         if len(block_ev):
             events = pd.concat([events, block_ev], ignore_index=True) if len(events) else block_ev
             events["known"] = pd.to_datetime(events["known"])

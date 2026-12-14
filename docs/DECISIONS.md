@@ -702,3 +702,17 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
 - The KR 2020+ holdout is already spent (D-039): the verdict comes from 2010-2019 and forward paper
   trading. The report layout is OpenDART's published one, unverified until the first download on the
   user's PC.
+
+## D-048 · 2026-12-15 · BLOCK5-KR 1.1.0: new stakes from the filing list
+- The first run on the user's PC (build-97) bought no stock: OpenDART's majorstock.json serves only about
+  two years of reports (the stored files of 삼성전자 and SK하이닉스 start 2024-12), so 2010-2019 had no
+  events. The parsing itself was right (SK하이닉스's first report: 약식, 5.09%, +5.09%p).
+- The history now comes from list.json (pblntf_ty D, pblntf_detail_ty D001 = 주식등의대량보유상황보고서,
+  from 1999-01-01, 100 filings a call), stored in data/bulk/dart-block/list/. The list gives no holding
+  in %, so a new stake is a short-form report by a filer with no report of any form by the same filer
+  (spaces and (주)/주식회사 ignored) for the company in the previous 365 days. Corrections never count.
+  Event `kr_block_first`, value 0; ties on a day go by symbol.
+- BLOCK5-KR 1.1.0 changes only the event kind; hold 20 sessions, 10 slots, KODEX 200 park and the
+  neighbours (10/40) are as fixed in D-047. No result of 1.0.0 other than "no trades" was seen.
+- The build now stops when the earliest 5% report is after 2011-01-01, so a source without history
+  can't pass as a quiet strategy again.
