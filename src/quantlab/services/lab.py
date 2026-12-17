@@ -64,6 +64,13 @@ def run_dev(factory, policy: dict, dev: MarketData, params: dict, qc_fatal: list
     return m, res, bench
 
 
+def _spec_version(data: bytes) -> str | None:
+    try:
+        return str(yaml.safe_load(data.decode("utf-8"))["strategy"]["version"])
+    except Exception:  # an unreadable copy is replaced
+        return None
+
+
 class Lab:
     def __init__(self, root: str | Path | None = None) -> None:
         self.ws = Workspace.open(root)
@@ -89,13 +96,19 @@ class Lab:
             self.register_policy_file(p)
 
     def copy_example_specs(self) -> Path:
-        """Put the bundled example specs in the work folder, where file dialogs open."""
+        """Put the bundled example specs in the work folder, where file dialogs open. A copy from an
+        earlier build is replaced when the bundled spec has another version (BLOCK5-KR 1.1.0 kept
+        running as 1.0.0, build-99); a copy of the same version is left as it is."""
         dest = self.ws.path("examples")
         dest.mkdir(parents=True, exist_ok=True)
         for f in resources.files("quantlab.builtin").joinpath("specs").iterdir():
             # AUTO-* generator specs belong to the automatic search page, not to the strategy cards
-            if f.name.endswith(".qls.yaml") and not f.name.startswith("AUTO-") and not (dest / f.name).exists():
-                (dest / f.name).write_bytes(f.read_bytes())
+            if not f.name.endswith(".qls.yaml") or f.name.startswith("AUTO-"):
+                continue
+            target, data = dest / f.name, f.read_bytes()
+            if target.exists() and _spec_version(target.read_bytes()) == _spec_version(data):
+                continue
+            target.write_bytes(data)
         return dest
 
     def policy_for(self, loaded: LoadedSpec) -> tuple[str, dict]:
