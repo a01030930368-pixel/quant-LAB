@@ -64,6 +64,10 @@ def run_dev(factory, policy: dict, dev: MarketData, params: dict, qc_fatal: list
     return m, res, bench
 
 
+def _version_key(v) -> tuple:
+    return tuple(int(x) if x.isdigit() else -1 for x in str(v).split("."))
+
+
 def _spec_version(data: bytes) -> str | None:
     try:
         return str(yaml.safe_load(data.decode("utf-8"))["strategy"]["version"])
@@ -240,17 +244,22 @@ class Lab:
         return providers.get_api_key("tiingo") is not None
 
     def strategy_files(self) -> list[Path]:
-        """Spec files the user can run: bundled examples plus every imported spec (latest copy per id@version)."""
-        found: dict[str, Path] = {}
+        """Spec files the user can run: bundled examples plus every imported spec, one per strategy id, the
+        highest version (the home list has one row per id; an imported 1.0.0 copy kept BLOCK5-KR 1.1.0
+        from running, build-99). Of copies of the same version the example comes first."""
+        found: dict[str, tuple[tuple, Path]] = {}
         for p in sorted(self.ws.path("examples").glob("*.qls.yaml")) + sorted(self.ws.path("strategies").glob("*/*.qls.yaml")):
             try:
                 spec = yaml.safe_load(p.read_text(encoding="utf-8"))
-                if str(spec["strategy"]["id"]).startswith("AUTO-"):
+                sid = str(spec["strategy"]["id"])
+                if sid.startswith("AUTO-"):
                     continue  # automatic search groups have their own page
-                found.setdefault(f"{spec['strategy']['id']}@{spec['strategy']['version']}", p)
+                v = _version_key(spec["strategy"]["version"])
             except Exception:  # an unreadable file is shown nowhere rather than crashing the list
                 continue
-        return list(found.values())
+            if sid not in found or v > found[sid][0]:
+                found[sid] = (v, p)
+        return [p for _, p in found.values()]
 
     def ensure_dataset(self, symbols: list[str], start: str, say=None) -> str:
         """Dataset with today's data for `symbols`: fetch what is missing or not refreshed today
