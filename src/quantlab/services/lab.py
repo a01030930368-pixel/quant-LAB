@@ -64,6 +64,17 @@ def run_dev(factory, policy: dict, dev: MarketData, params: dict, qc_fatal: list
     return m, res, bench
 
 
+def _version_key(v) -> tuple:
+    return tuple(int(x) if x.isdigit() else -1 for x in str(v).split("."))
+
+
+def _spec_version(data: bytes) -> str | None:
+    try:
+        return str(yaml.safe_load(data.decode("utf-8"))["strategy"]["version"])
+    except Exception:  # an unreadable copy is replaced
+        return None
+
+
 class Lab:
     def __init__(self, root: str | Path | None = None) -> None:
         self.ws = Workspace.open(root)
@@ -89,13 +100,19 @@ class Lab:
             self.register_policy_file(p)
 
     def copy_example_specs(self) -> Path:
-        """Put the bundled example specs in the work folder, where file dialogs open."""
+        """Put the bundled example specs in the work folder, where file dialogs open. A copy from an
+        earlier build is replaced when the bundled spec has another version (BLOCK5-KR 1.1.0 kept
+        running as 1.0.0, build-99); a copy of the same version is left as it is."""
         dest = self.ws.path("examples")
         dest.mkdir(parents=True, exist_ok=True)
         for f in resources.files("quantlab.builtin").joinpath("specs").iterdir():
             # AUTO-* generator specs belong to the automatic search page, not to the strategy cards
-            if f.name.endswith(".qls.yaml") and not f.name.startswith("AUTO-") and not (dest / f.name).exists():
-                (dest / f.name).write_bytes(f.read_bytes())
+            if not f.name.endswith(".qls.yaml") or f.name.startswith("AUTO-"):
+                continue
+            target, data = dest / f.name, f.read_bytes()
+            if target.exists() and _spec_version(target.read_bytes()) == _spec_version(data):
+                continue
+            target.write_bytes(data)
         return dest
 
     def policy_for(self, loaded: LoadedSpec) -> tuple[str, dict]:
@@ -227,17 +244,22 @@ class Lab:
         return providers.get_api_key("tiingo") is not None
 
     def strategy_files(self) -> list[Path]:
-        """Spec files the user can run: bundled examples plus every imported spec (latest copy per id@version)."""
-        found: dict[str, Path] = {}
+        """Spec files the user can run: bundled examples plus every imported spec, one per strategy id, the
+        highest version (the home list has one row per id; an imported 1.0.0 copy kept BLOCK5-KR 1.1.0
+        from running, build-99). Of copies of the same version the example comes first."""
+        found: dict[str, tuple[tuple, Path]] = {}
         for p in sorted(self.ws.path("examples").glob("*.qls.yaml")) + sorted(self.ws.path("strategies").glob("*/*.qls.yaml")):
             try:
                 spec = yaml.safe_load(p.read_text(encoding="utf-8"))
-                if str(spec["strategy"]["id"]).startswith("AUTO-"):
+                sid = str(spec["strategy"]["id"])
+                if sid.startswith("AUTO-"):
                     continue  # automatic search groups have their own page
-                found.setdefault(f"{spec['strategy']['id']}@{spec['strategy']['version']}", p)
+                v = _version_key(spec["strategy"]["version"])
             except Exception:  # an unreadable file is shown nowhere rather than crashing the list
                 continue
-        return list(found.values())
+            if sid not in found or v > found[sid][0]:
+                found[sid] = (v, p)
+        return [p for _, p in found.values()]
 
     def ensure_dataset(self, symbols: list[str], start: str, say=None) -> str:
         """Dataset with today's data for `symbols`: fetch what is missing or not refreshed today

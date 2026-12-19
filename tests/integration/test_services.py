@@ -1,6 +1,7 @@
 """Service-layer data access rules (M10)."""
 
 import pytest
+import yaml
 
 from quantlab.services.lab import Lab, builtin_path
 from quantlab.services.selftest import write_synthetic_csvs
@@ -46,6 +47,19 @@ def test_example_specs_copied_to_work_folder(tmp_path):
     lab = Lab(tmp_path / "QL")
     try:
         assert (tmp_path / "QL" / "examples" / "TT-SPY-SMA.qls.yaml").is_file()
+        old = tmp_path / "QL" / "examples" / "BLOCK5-KR.qls.yaml"
+        old.write_text(old.read_text(encoding="utf-8").replace("version: 1.1.0", "version: 1.0.0"), encoding="utf-8")
+        same = tmp_path / "QL" / "examples" / "TT-SPY-SMA.qls.yaml"
+        same.write_text(same.read_text(encoding="utf-8") + "# my note\n", encoding="utf-8")
+        lab.copy_example_specs()    # the next start of a newer build
+        assert "version: 1.1.0" in old.read_text(encoding="utf-8")
+        assert same.read_text(encoding="utf-8").endswith("# my note\n")
+        # an earlier build imported 1.0.0 into strategies/: the list still offers only 1.1.0
+        stale = tmp_path / "QL" / "strategies" / "7f7e9147a186c7ad" / "BLOCK5-KR.qls.yaml"
+        stale.parent.mkdir(parents=True, exist_ok=True)
+        stale.write_text(old.read_text(encoding="utf-8").replace("version: 1.1.0", "version: 1.0.0"), encoding="utf-8")
+        listed = [p for p in lab.strategy_files() if p.name == "BLOCK5-KR.qls.yaml"]
+        assert listed == [old]
     finally:
         lab.close()
 
