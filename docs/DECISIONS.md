@@ -716,3 +716,18 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
   neighbours (10/40) are as fixed in D-047. No result of 1.0.0 other than "no trades" was seen.
 - The build now stops when the earliest 5% report is after 2011-01-01, so a source without history
   can't pass as a quiet strategy again.
+
+## D-049 · 2026-12-21 · F13-TOP-SP500: the hedge funds' favourite stocks (SEC 13F)
+- Second step of the user's "follow the institutions" plan (A: BLOCK5-KR failed in D-048; B: 13F; C: 13D).
+- Data: SEC Form 13F data sets (quarterly zips from 2013Q2, then date-range zips), stored parsed in
+  data/bulk/sec-13f/13f/ and the raw zip deleted. 13F-HR only (amendments and notices dropped), shares only
+  (no options), one report per manager and quarter (the last filed before the deadline).
+- CUSIP → ticker comes from the SEC fails-to-deliver files (data/bulk/sec-13f/ftd/, from 2013-01), using
+  the symbol the CUSIP had between a year before the quarter end and the deadline, then the S&P 500 history.
+- Rule: managers with 20-100 positions; each one's largest position by value. On the session after the
+  deadline (quarter end + 45 days, first session on or after) buy the 20 S&P 500 stocks named by the most
+  managers (at least 2; ties by symbol), 5% each, rest in SPY, held to the next quarter. Event `f13_top`,
+  value = number of managers.
+- Policy f13_top_v1: train 2013-2016, validation 2017-2019, holdout 2020+ unread, costs 25+5 bps,
+  neighbours top_n 10/40. FAIL if Sharpe ≤ SPY, or a neighbour falls below SPY.
+- The build stops when no 20-100 manager is found, the first quarter is after 2013, or no event is made.

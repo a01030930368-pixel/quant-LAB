@@ -435,3 +435,45 @@ def test_value_rule_builds_its_own_dataset_with_statements(lab, built):
     picked = t[(t["symbol"] != "SPY") & (t["qty"] > 0)]
     # the first float dated after the data starts (2010-06-30) is filed with the 10-K of 2011-02-20
     assert len(set(picked["symbol"])) >= 5 and picked["date"].min() == pd.Timestamp("2011-02-23")
+
+
+F13 = builtin_path("specs", "F13-TOP-SP500.qls.yaml")
+
+
+def test_f13_rule_buys_managers_favourites_after_each_deadline(lab, built, monkeypatch):
+    """D-049 end to end: 13F reports and the CUSIP map go through the app's download, dataset and rule."""
+    from test_f13 import FakeSec, zip13f, zipftd
+    from quantlab.data import sec_13f
+
+    rng = np.random.default_rng(13)
+    cusip = {t: f"{1000 + k:06d}AB{k % 10}" for k, t in enumerate(STOCKS)}
+    files13, ftd, n = {}, {}, 0
+    for period in pd.date_range("2013-06-30", "2019-12-31", freq="QE"):
+        reports = []
+        for fund in range(8):
+            top = STOCKS[int(rng.integers(6))]
+            hold = {cusip[top]: 9000} | {f"{k:06d}ZZ{k % 10}": 100 + k for k in range(25)}
+            n += 1
+            reports.append((f"r{n}", str(200 + fund), str((period + pd.Timedelta(days=30)).date()), str(period.date()),
+                            "13F-HR", "13F HOLDINGS REPORT", hold))
+        files13[f"{period.year}q{(period.month - 1) // 3 + 1}_form13f.zip"] = zip13f(reports)
+        ftd[f"cnsfails{period:%Y%m}a.zip"] = zipftd([(f"{period:%Y%m}15", c, t) for t, c in cusip.items()])
+    monkeypatch.setattr(sec_13f, "PAUSE_SECONDS", 0)
+    real = sec_13f.download
+    monkeypatch.setattr(sec_13f, "download", lambda root, email, **k: real(root, email, session=FakeSec(files13, ftd)))
+    loaded = load_spec(F13)
+    _, policy = lab.policy_for(loaded)
+    version = lab.ensure_spec_dataset(loaded, policy)
+    data, manifest = lab.load_dataset(version)
+    assert manifest["qc_fatal"] == [] and manifest["f13"]["quarters"] == 27 and manifest["f13"]["first_period"] == "2013-06-30"
+    assert manifest["f13"]["mapped"] == manifest["f13"]["managers_20_100"] == 27 * 8
+    assert "f13" in manifest["inputs"] and "f13" not in built[2]["inputs"] and built[2].get("f13") is None
+    ev = data.events[data.events["kind"] == "f13_top"]
+    assert ev.groupby("known")["value"].sum().eq(8).all() and ev["known"].nunique() == 27
+    bt = lab.quick_backtest(F13)
+    t = bt.result.trades
+    buys = t[(t["symbol"] != "SPY") & (t["qty"] > 0)]
+    days = set(data.calendar.get_indexer(ev["known"]) + 1)
+    assert len(buys) and set(data.calendar.get_indexer(buys["date"])) <= days     # the session after each event
+    assert buys["date"].min() == data.calendar[data.calendar.get_indexer([ev["known"].min()])[0] + 1]
+    assert bt.result.trades["date"].max() <= pd.Timestamp("2019-12-31")          # dev span only
