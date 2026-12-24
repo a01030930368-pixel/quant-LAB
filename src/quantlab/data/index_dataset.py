@@ -20,7 +20,7 @@ import pandas as pd
 
 from quantlab.core.hashing import file_sha256, stable_hash
 from quantlab.core.market_data import MarketData
-from quantlab.data import sec_13f, sec_earnings, sec_facts, sec_insider, sp500
+from quantlab.data import sec_13d, sec_13f, sec_earnings, sec_facts, sec_insider, sp500
 
 PROCESSING_VERSION = 3   # 2: earnings announcement events (D-027); 3: insider sales (D-034)
 MIN_LINKED_SHARE = 0.90      # members with at least one Form 4 linked; below this the mapping is suspect
@@ -58,8 +58,9 @@ def issuer_links(bundle: dict, sec_records: dict[str, dict]) -> pd.DataFrame:
 
 def build(store, base_version: str, bundle: dict, sec_records: dict[str, dict], start: str,
           say=None, earnings_records: dict[str, dict] | None = None,
-          facts_records: dict[str, dict] | None = None, f13_root=None) -> tuple[str, dict]:
-    """`f13_root`: the work folder holding the parsed 13F files (only rules that read them, D-049)."""
+          facts_records: dict[str, dict] | None = None, f13_root=None, d13_root=None) -> tuple[str, dict]:
+    """`f13_root`: the work folder holding the parsed 13F files (only rules that read them, D-049).
+    `d13_root`: the work folder holding the parsed 13D filing index (only rules that read it, D-050)."""
     say = say or (lambda s: None)
     inputs = {"processing": PROCESSING_VERSION, "kind": "index", "index": "SP500", "start": str(start),
               "base_dataset": base_version, "bundle": {k: v["sha256"] for k, v in bundle["files"].items()},
@@ -69,6 +70,8 @@ def build(store, base_version: str, bundle: dict, sec_records: dict[str, dict], 
         inputs["facts"] = {c: m["sha256"] for c, m in sorted(facts_records.items())}
     if f13_root is not None:
         inputs["f13"] = sec_13f.input_hash(f13_root)
+    if d13_root is not None:
+        inputs["d13"] = sec_13d.input_hash(d13_root)
     version = stable_hash(inputs)
     done = store.proc_dir / version[:16] / "manifest.json"
     if done.exists():  # same inputs, same dataset
@@ -103,8 +106,12 @@ def build(store, base_version: str, bundle: dict, sec_records: dict[str, dict], 
     if f13_root is not None:
         say("SEC 13F 보유 종목 정리 중")
         f13, f13_counts = sec_13f.top_events(f13_root, sessions, ranges)
-    events = pd.concat([events, earn] + ([facts] if facts_records else []) + ([f13] if f13 is not None and len(f13) else []),
-                       ignore_index=True)
+    d13, d13_counts = None, None
+    if d13_root is not None:
+        say("SEC 13D 공시 정리 중")
+        d13, d13_counts = sec_13d.activist_events(d13_root, links)
+    extra = [x for x in (f13, d13) if x is not None and len(x)]
+    events = pd.concat([events, earn] + ([facts] if facts_records else []) + extra, ignore_index=True)
     events = events.sort_values(["known", "symbol"], kind="stable")
     for c in ("officer", "director"):
         events[c] = events[c].astype("boolean").fillna(False).astype(bool)
@@ -160,6 +167,13 @@ def build(store, base_version: str, bundle: dict, sec_records: dict[str, dict], 
             fatal.append(f"SEC 13F: reports only from {f13_counts['first_period']}: no history for 2014-2019")
         elif not (events["kind"] == sec_13f.KIND).any():
             fatal.append("SEC 13F: no manager's largest position was matched to an index stock (CUSIP map failed?)")
+    if d13_counts is not None:
+        if not d13_counts["quarters"]:
+            fatal.append("SEC 13D: no filing index stored (download not finished?)")
+        elif d13_counts["first_quarter"] > "2010q1":
+            fatal.append(f"SEC 13D: filing index only from {d13_counts['first_quarter']}: no history for 2010-2019")
+        elif not (events["kind"] == sec_13d.KIND).any():
+            fatal.append("SEC 13D: no activist 13D was matched to an index stock (subject or fund match failed?)")
     corr = _basket_corr(frames, members, base, store_benchmark="SPY")
     if corr is not None and corr < MIN_BASKET_CORR:
         warnings.append(f"S&P 500 member basket vs SPY daily correlation {corr:.3f} (min {MIN_BASKET_CORR})")
@@ -188,6 +202,7 @@ def build(store, base_version: str, bundle: dict, sec_records: dict[str, dict], 
                     "companies": len(facts_records), "members_with_assets_and_float": facts_share},
                 "f13": f13_counts if f13_counts is None else f13_counts | {
                     "events": int((events["kind"] == sec_13f.KIND).sum())},
+                "d13": d13_counts,
                 "basket_corr_spy": corr, "qc_fatal": fatal, "qc_warnings": warnings}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False, default=str),
                                        encoding="utf-8")

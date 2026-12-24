@@ -1,4 +1,5 @@
-"""Follow institutions' 5% holding reports on a point-in-time stock index (rules block `block`, D-047).
+"""Follow institutions' 5% holding reports on a point-in-time stock index (rules block `block`, D-047;
+US activists' 13D on the S&P 500 with kind us_13d_activist, D-050).
 
     universe:
       market: KR_STOCK
@@ -31,7 +32,8 @@ import numpy as np
 from quantlab.strategies.base import MarketView, PartialWeights, Strategy
 
 KEYS = ("kinds", "min_change", "slots", "park")
-KINDS = ("kr_block_first", "kr_block_buy", "kr_block_new")   # the last two: 1.0.0 only (D-048)
+KINDS = ("kr_block_first", "kr_block_buy", "kr_block_new",   # kr_block_buy/new: BLOCK5-KR 1.0.0 only (D-048)
+         "us_13d_activist")                                   # activists' first 13D on an S&P 500 stock (D-050)
 
 
 def validate_block(cfg: Any, symbols: list[str]) -> list[str]:
