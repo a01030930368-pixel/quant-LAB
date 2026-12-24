@@ -477,3 +477,54 @@ def test_f13_rule_buys_managers_favourites_after_each_deadline(lab, built, monke
     assert len(buys) and set(data.calendar.get_indexer(buys["date"])) <= days     # the session after each event
     assert buys["date"].min() == data.calendar[data.calendar.get_indexer([ev["known"].min()])[0] + 1]
     assert bt.result.trades["date"].max() <= pd.Timestamp("2019-12-31")          # dev span only
+
+
+ACT13D = builtin_path("specs", "ACT13D-SP500.qls.yaml")
+
+
+def test_13d_rule_buys_after_activists_filings_and_holds_120_sessions(lab, built, monkeypatch):
+    """D-050 end to end: the filing index goes through the app's download, dataset and rule."""
+    import gzip
+    from datetime import date
+    from test_13d import FakeEdgar, master
+    from quantlab.data import sec_13d
+
+    sessions = built[1].calendar
+    rng = np.random.default_rng(50)
+    funds = [("801", "ICAHN CARL C"), ("802", "STARBOARD VALUE LP"), ("803", "TRIAN FUND MANAGEMENT, L.P."),
+             ("804", "PLAIN HOLDINGS LLC")]
+    by_q, n = {}, 0
+    for year in range(2010, 2020):
+        days = sessions[(sessions >= f"{year}-01-15") & (sessions <= f"{year}-11-30")]
+        for k in range(4):
+            day = days[int(rng.integers(len(days)))]
+            t, fund = STOCKS[int(rng.integers(10))], funds[k]
+            n += 1
+            q = f"{day.year}q{(day.month - 1) // 3 + 1}"
+            by_q.setdefault(q, []).append((f"0009-{n:04d}", "SC 13D", f"{day:%Y-%m-%d}", [(CIK[t], t), fund]))
+    quarters = sec_13d.quarter_list(today=date(2020, 1, 2))
+    files = {f"{q[:4]}/QTR{q[5]}/master.gz": gzip.compress(master(by_q.get(q, [])).encode()) for q in quarters}
+    monkeypatch.setattr(sec_13d, "PAUSE_SECONDS", 0)
+    real = sec_13d.download
+    monkeypatch.setattr(sec_13d, "download",
+                        lambda root, email, **k: real(root, email, quarters=quarters, session=FakeEdgar(files)))
+    loaded = load_spec(ACT13D)
+    _, policy = lab.policy_for(loaded)
+    version = lab.ensure_spec_dataset(loaded, policy)
+    data, manifest = lab.load_dataset(version)
+    assert manifest["qc_fatal"] == [] and manifest["d13"]["quarters"] == 44
+    assert manifest["d13"]["first_quarter"] == "2009q1" and manifest["d13"]["activist_filings"] == 30
+    assert "d13" in manifest["inputs"] and "d13" not in built[2]["inputs"] and built[2].get("d13") is None
+    ev = data.events[data.events["kind"] == sec_13d.KIND]
+    assert 0 < len(ev) <= 30 and set(ev["symbol"]) <= set(STOCKS[:10])
+    bt = lab.quick_backtest(ACT13D)
+    t = bt.result.trades
+    buys = t[(t["symbol"] != "SPY") & (t["qty"] > 0)]
+    sells = t[(t["symbol"] != "SPY") & (t["qty"] < 0)]
+    signal_days = set(data.calendar.get_indexer(ev["known"]) + 1)
+    assert len(buys) and set(data.calendar.get_indexer(buys["date"])) <= signal_days   # next session's open
+    first = buys.sort_values("date").iloc[0]
+    out = sells[(sells["symbol"] == first["symbol"]) & (sells["date"] > first["date"])]["date"].min()
+    held = data.calendar.get_indexer([out])[0] - data.calendar.get_indexer([first["date"]])[0]
+    assert held in (120, 240)                         # a new filing on the exit day keeps it another 120
+    assert t["date"].max() <= pd.Timestamp("2019-12-31")

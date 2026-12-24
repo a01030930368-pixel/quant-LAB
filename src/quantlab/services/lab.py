@@ -75,6 +75,11 @@ def _spec_version(data: bytes) -> str | None:
         return None
 
 
+def _reads_13d(rules: dict) -> bool:
+    """Rules that read activists' 13D filings (D-050)."""
+    return any(str(k).startswith("us_13d") for k in (rules.get("block") or {}).get("kinds", []))
+
+
 class Lab:
     def __init__(self, root: str | Path | None = None) -> None:
         self.ws = Workspace.open(root)
@@ -318,13 +323,14 @@ class Lab:
         return "index" in un and un["index"] != "KRTOP300" and self.sec_email() is None
 
     def ensure_index_dataset(self, base_version: str, start: str, say=None, refresh: bool = False,
-                             today: str | None = None, facts: bool = False, f13: bool = False) -> str:
+                             today: str | None = None, facts: bool = False, f13: bool = False,
+                             d13: bool = False) -> str:
         """S&P 500 dataset on top of the SPY/BIL dataset `base_version`: downloads the price bundle
         (once, or again with `refresh`) and the SEC quarters not yet stored, then builds or reuses.
         `today` (YYYYMMDD, UTC; paper trading) also fetches the bundle again when it lacks the latest
         SPY session (at most every few hours), and the current members' earnings filings unless
         fetched that day."""
-        from quantlab.data import index_dataset, sec_13f, sec_earnings, sec_facts, sec_insider, sp500
+        from quantlab.data import index_dataset, sec_13d, sec_13f, sec_earnings, sec_facts, sec_insider, sp500
 
         say = say or (lambda s: None)
         found = sp500.bundles(self.ws.root)
@@ -357,9 +363,12 @@ class Lab:
             stmts = {c: m for c, m in sec_facts.records(self.ws.root).items() if c in set(ciks)}
         if f13:  # institutions' 13F holdings and the CUSIP map, only for rules that read them (D-049)
             sec_13f.download(self.ws.root, email, say=say)
+        if d13:  # the EDGAR filing index for activists' 13D, only for rules that read it (D-050)
+            sec_13d.download(self.ws.root, email, say=say)
         version, manifest = index_dataset.build(self.data, base_version, found[-1], sec_records, start, say,
                                                 earnings_records=earnings, facts_records=stmts,
-                                                f13_root=self.ws.root if f13 else None)
+                                                f13_root=self.ws.root if f13 else None,
+                                                d13_root=self.ws.root if d13 else None)
         if manifest["qc_fatal"]:
             say("품질 검사 치명 항목이 있습니다. 결과는 INVALID로 처리됩니다.")
         return version
@@ -462,7 +471,7 @@ class Lab:
                                           block="block" in loaded.spec["rules"])
         if "index" in loaded.spec["universe"]:
             return self.ensure_index_dataset(base, start, say, today=today, facts="value" in loaded.spec["rules"],
-                                             f13="f13" in loaded.spec["rules"])
+                                             f13="f13" in loaded.spec["rules"], d13=_reads_13d(loaded.spec["rules"]))
         return base
 
     def quick_backtest(self, spec_path: str | Path, say=None) -> BacktestSummary:

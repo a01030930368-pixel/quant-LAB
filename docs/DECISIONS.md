@@ -731,3 +731,21 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
 - Policy f13_top_v1: train 2013-2016, validation 2017-2019, holdout 2020+ unread, costs 25+5 bps,
   neighbours top_n 10/40. FAIL if Sharpe ≤ SPY, or a neighbour falls below SPY.
 - The build stops when no 20-100 manager is found, the first quarter is after 2013, or no event is made.
+
+## D-050 · 2026-12-24 · ACT13D-SP500: activist funds' first 13D on an S&P 500 company
+- Third step of the "follow the institutions" plan (A: BLOCK5-KR failed, D-048; B: F13-TOP-SP500 failed
+  2026-12-24, Sharpe 0.95 vs SPY 1.05 on 2013-2019). The user approved the rule 2026-12-24 before any 13D
+  filing was downloaded.
+- Data: EDGAR's quarterly filing index (full-index/YYYY/QTRn/master.gz, from 2009q1, finished quarters
+  only), 13D lines kept in data/bulk/sec-13d/, raw files deleted. Forms SC 13D, SC 13D/A and, from
+  December 2024, SCHEDULE 13D and SCHEDULE 13D/A.
+- A 13D is listed under every company it names. The subject is the one named company that is an S&P 500
+  stock with prices on the filing date (matched through the insider filings' issuer links); filings that
+  name two index companies are dropped. The fund is another named company matching a fixed list of 24
+  activist funds (sec_13d.ACTIVISTS, written from well-known names: a known hindsight risk).
+- Event `us_13d_activist` on the filing date: an original 13D with no 13D or 13D/A by the same fund on the
+  same company in the previous 365 days.
+- Rule: the existing block rule (D-047): buy at the next open, 10 slots of 10%, rest in SPY, hold 120
+  sessions. Policy act13d_v1: train 2010-2016, validation 2017-2019, holdout 2020+ unread, costs 25+5 bps,
+  neighbours hold 60/250. FAIL if Sharpe ≤ SPY or a neighbour falls below SPY.
+- The build stops when no filing index is stored, the first quarter is after 2010q1, or no event is made.

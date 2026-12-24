@@ -1,0 +1,53 @@
+# Follow activist funds into S&P 500 companies (D-050). The user asked (2026-11-08) for strategies that use
+# institutions' trades and chose US 13D third; the rule was approved 2026-12-24 before any 13D filing was
+# downloaded or run, by Claude or the app. The fund list (quantlab.data.sec_13d.ACTIVISTS) was written from
+# well-known activists' names, so it knows which funds became famous; two neighbours are fixed with it
+# (policy act13d_v1). S&P 500 prices of 2010-2026 were seen by earlier work (LOWVOL, VALQ, GAP-EARN read
+# the 2020+ holdout); none of those rules used 13D filings.
+spec_version: 1
+strategy:
+  id: ACT13D-SP500
+  version: 1.0.0
+  name: 행동주의 펀드가 13D를 낸 종목 따라 사기 (S&P 500, 120거래일 보유)
+  type: event
+  author: claude
+  parent: null
+  derived_after_holdout_view: false
+hypothesis:
+  class: theory
+  economic_rationale: >
+    An activist fund that crosses 5% and files a Schedule 13D intends to push the company to change
+    (board seats, buybacks, a sale, cost cuts). Targets have earned abnormal returns around the filing that
+    did not reverse over the following year (Brav, Jiang, Partnoy & Thomas 2008; Bebchuk, Brav & Jiang
+    2015), and the campaign plays out over months, so part of the gain may come after the filing becomes
+    public. The rule buys at the next open after the filing and holds about six months.
+  expected_risks:
+    - much of the move happens on the filing day, before the next open
+    - S&P 500 companies are large; activists' campaigns there are fewer and their effect smaller
+    - the fund list is written today from well-known names, which favours funds that did well
+  falsification: >
+    Net Sharpe not above SPY buy-and-hold with block-bootstrap p < 0.10, or max drawdown above 80% of
+    SPY's; or one of the neighbours (hold 60 or 250 sessions) with a Sharpe below SPY's.
+    Trade level: mean return over SPY held for the same days at or below the 0.6% round trip.
+universe:
+  market: US_STOCK
+  index: SP500
+  symbols: [SPY, BIL]
+  frequency: daily
+rules:
+  kind: declarative
+  block:
+    kinds: [us_13d_activist]
+    min_change: 0.0
+    slots: 10
+    park: SPY
+execution:
+  signal_time: close
+  fill: next_open
+  rebalance: daily
+parameters:
+  hold_days: {default: 120}
+benchmark: SPY_buy_and_hold
+costs: {one_way_bps: 30}   # informational; the validation policy's costs are binding
+validation:
+  policy: act13d_v1
