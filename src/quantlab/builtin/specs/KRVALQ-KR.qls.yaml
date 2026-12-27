@@ -1,0 +1,50 @@
+# Cheap and profitable Korean stocks, changed four times a year (D-052). The user chose K4 (2026-12-28)
+# from the project review's domestic track, as a slow rule that fits an ISA account, and approved this
+# rule 2026-12-28 before any statement was downloaded or run, by Claude or the app; two neighbours are
+# fixed with it (policy krvalue_v1). Korean stock prices of 2010-2026 were seen by earlier work
+# (AUTO-KRSTK, AUTO-KRDART, BLOCK5-KR, K200-ENTRY-KR; D-039 read the 2020+ holdout); none of those rules
+# used financial statements. OpenDART's statements start with business year 2015.
+spec_version: 1
+strategy:
+  id: KRVALQ-KR
+  version: 1.0.0
+  name: 싸고 돈 잘 버는 한국 주식 20개 (분기마다 교체)
+  type: rotation
+  author: claude
+  parent: null
+  derived_after_holdout_view: false
+hypothesis:
+  class: theory
+  economic_rationale: >
+    Stocks that are cheap against their book value and earn a lot on their assets have beaten the market
+    in many countries over long periods (Fama & French 1992; Novy-Marx 2013; Asness, Frazzini & Pedersen
+    2019), including Korea, where low price-to-book stocks have long traded at a discount. Value alone
+    buys weak firms; adding profitability keeps the cheap firms that still earn well. The rule changes the
+    basket four times a year, so costs stay small, and it can be held in an ISA account.
+  expected_risks:
+    - the statements start in 2015, so only about four years (2016-2019) can be tested before the spent holdout
+    - value had a long bad spell worldwide in 2017-2020
+    - banks and insurers have low operating income to assets by nature and are ranked with the rest
+  falsification: >
+    Net Sharpe not above KODEX 200 buy-and-hold with block-bootstrap p < 0.10, or max drawdown above 80%
+    of KODEX 200's; or one of the neighbours (top 10 or top 40) with a Sharpe below KODEX 200's.
+universe:
+  market: KR_STOCK
+  index: KRTOP300
+  symbols: ["069500"]
+  frequency: daily
+rules:
+  kind: declarative
+  krvalue:
+    months: [4, 6, 9, 12]
+    park: "069500"
+execution:
+  signal_time: close
+  fill: next_open
+  rebalance: daily
+parameters:
+  top_n: {default: 20}
+benchmark: "069500_buy_and_hold"
+costs: {one_way_bps: 22}   # informational; the validation policy's costs are binding
+validation:
+  policy: krvalue_v1

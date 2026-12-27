@@ -14,6 +14,7 @@ import pandas as pd
 from quantlab.core.hashing import file_sha256, stable_hash
 from quantlab.data import (
     dart_block,
+    dart_fin,
     dart_open,
     index_dataset,
     kr_k200,
@@ -32,7 +33,7 @@ EVENT_COLUMNS = dart_open.EVENT_COLUMNS
 
 
 def build(store, base_version: str, root, start: str, say=None, dart: bool = False,
-          caps: bool = False, block: bool = False, k200: bool = False) -> tuple[str, dict]:
+          caps: bool = False, block: bool = False, k200: bool = False, fin: bool = False) -> tuple[str, dict]:
     say = say or (lambda s: None)
     base, base_manifest = store.load_dataset(base_version)
     sessions = base.calendar[base.calendar >= pd.Timestamp(start)]
@@ -48,6 +49,8 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
         inputs["caps"] = 1
     if block:
         inputs["block"] = dart_block.inputs(root)
+    if fin:  # statement lines from OpenDART (D-052)
+        inputs["fin"] = dart_fin.inputs(root)
     if k200:  # likely KOSPI 200 additions, from the same snapshots (D-051)
         inputs["k200"] = [kr_k200.MIN_DAYS, kr_k200.MAX_RANK, kr_k200.PREV_RANK]
     version = stable_hash(inputs)
@@ -140,6 +143,36 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
             events = pd.concat([events, block_ev], ignore_index=True) if len(events) else block_ev
             events["known"] = pd.to_datetime(events["known"])
             events = events.sort_values(["known", "symbol", "kind"], kind="stable").reset_index(drop=True)
+    fin_counts = None
+    if fin:
+        say("DART 재무제표 정리 중")
+        codes = dart_open.corp_codes(root, None) if (dart_open.store_dir(root) / "corpCode.json.gz").exists() else {}
+        lines, fin_counts = dart_fin.facts(root, {corp: stock for stock, corp in codes.items()})
+        lines = lines[lines["stock"].isin(set(members.columns))]
+        fin_ev = pd.DataFrame({"known": lines["known"], "symbol": lines["stock"], "kind": "fact_" + lines["fact"],
+                               "value": lines["value"].astype(float), "period_end": lines["end"]})
+        raw = snaps[snaps["code"].isin(set(members.columns))]
+        ends = pd.Series(sessions, index=sessions).groupby([sessions.year, sessions.month]).max()
+        wide = kr_stocks._wide(raw, "mktcap", pd.DatetimeIndex(ends.to_numpy()), list(members.columns))
+        cap = wide.stack().rename("value").reset_index()
+        cap.columns = ["known", "symbol", "value"]
+        cap = cap[cap["value"] > 0].assign(kind="fact_float", period_end=lambda d: d["known"])
+        fin_ev = pd.concat([fin_ev, cap[["known", "symbol", "kind", "value", "period_end"]]], ignore_index=True)
+        fin_ev = fin_ev.assign(officer=False, director=False, owner="dart")
+        fin_counts["members_with_equity"] = int(lines.loc[lines["fact"] == "equity", "stock"].nunique())
+        fin_counts["members"] = int(len(members.columns))
+        if not fin_counts["kept"]:
+            fatal.append("DART: no statement lines for any member (download not finished, or the layout differs?)")
+        elif fin_counts["first_year"] > 2015:
+            fatal.append(f"DART: statements only from {fin_counts['first_year']}: no history for 2016-2019")
+        elif not (lines["fact"] == "operating_income").any():
+            fatal.append("DART: no operating income line (영업이익) in any annual report: the account names differ")
+        if fin_counts["kept"] and fin_counts["members_with_equity"] < 0.5 * fin_counts["members"]:
+            warnings.append(f"DART: only {fin_counts['members_with_equity']} of {fin_counts['members']} members have statements")
+        events = pd.concat([events, fin_ev], ignore_index=True) if len(events) else fin_ev
+        events["known"] = pd.to_datetime(events["known"])
+        events["period_end"] = pd.to_datetime(events["period_end"])
+        events = events.sort_values(["known", "symbol", "kind"], kind="stable").reset_index(drop=True)
     k200_counts = None
     if k200:
         say("코스피200 편입 후보 정리 중")
@@ -165,7 +198,7 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
                 "sessions": [str(sessions[0].date()), str(sessions[-1].date())], "coverage": cov,
                 "price_counts": counts, "names": {c: str(n) for c, n in names.items()},
                 "missing_sessions": {m: len(v) for m, v in missing.items()},
-                "basket_corr_benchmark": corr, "dart": dart_counts, "block": block_counts, "k200": k200_counts,
+                "basket_corr_benchmark": corr, "dart": dart_counts, "block": block_counts, "k200": k200_counts, "fin": fin_counts,
                 "qc_fatal": fatal, "qc_warnings": warnings}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False, default=str),
                                        encoding="utf-8")
