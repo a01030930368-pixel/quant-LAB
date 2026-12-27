@@ -380,7 +380,7 @@ class Lab:
         return providers.get_api_key("dart") is not None
 
     def ensure_kr_dataset(self, base_version: str, start: str, say=None, today=None, dart: bool = False,
-                          caps: bool = False, block: bool = False) -> str:
+                          caps: bool = False, block: bool = False, k200: bool = False) -> str:
         """Korean stocks (KRTOP300, D-038) on top of the KODEX 200 dataset `base_version`: downloads the
         exchange's snapshots not stored yet (KRX Open API, the user's key), then builds or reuses. With
         `dart`, also the members' OpenDART filings (D-040, the user's DART key) as events; with `block`, the
@@ -398,7 +398,7 @@ class Lab:
         if left > kr_dataset.MAX_MISSING_SHARE * 4000:
             raise RuntimeError(f"한국거래소 자료를 아직 {left}거래일치 더 받아야 합니다"
                                f"{' (하루 호출 한도)' if got['stopped'] else ''}. 다음 실행 때 이어서 받습니다.")
-        version, manifest = kr_dataset.build(self.data, base_version, self.ws.root, start, say, caps=caps)
+        version, manifest = kr_dataset.build(self.data, base_version, self.ws.root, start, say, caps=caps, k200=k200)
         if dart or block:
             dkey = providers.get_api_key("dart")
             if not dkey:
@@ -415,7 +415,7 @@ class Lab:
                     raise RuntimeError(f"DART 5% 공시를 아직 {got['left']}건 더 받아야 합니다"
                                        f"{' (하루 호출 한도)' if got['stopped'] else ''}. 다음 실행 때 이어서 받습니다.")
             version, manifest = kr_dataset.build(self.data, base_version, self.ws.root, start, say, dart=dart,
-                                                 caps=caps, block=block)
+                                                 caps=caps, block=block, k200=k200)
         if manifest["qc_fatal"]:
             say("품질 검사 치명 항목이 있습니다. 결과는 INVALID로 처리됩니다.")
         return version
@@ -468,7 +468,7 @@ class Lab:
         if loaded.spec["universe"].get("index") == "KRTOP300":
             catalog = (loaded.spec["rules"].get("stock_combo") or {}).get("catalog")
             return self.ensure_kr_dataset(base, start, say, dart=catalog == 6, caps="topcap" in loaded.spec["rules"],
-                                          block="block" in loaded.spec["rules"])
+                                          block="block" in loaded.spec["rules"], k200="k200" in loaded.spec["rules"])
         if "index" in loaded.spec["universe"]:
             return self.ensure_index_dataset(base, start, say, today=today, facts="value" in loaded.spec["rules"],
                                              f13="f13" in loaded.spec["rules"], d13=_reads_13d(loaded.spec["rules"]))

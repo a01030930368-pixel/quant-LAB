@@ -749,3 +749,18 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
   sessions. Policy act13d_v1: train 2010-2016, validation 2017-2019, holdout 2020+ unread, costs 25+5 bps,
   neighbours hold 60/250. FAIL if Sharpe ≤ SPY or a neighbour falls below SPY.
 - The build stops when no filing index is stored, the first quarter is after 2010q1, or no event is made.
+
+## D-051 · 2026-12-27 · K200-ENTRY-KR: likely KOSPI 200 additions before the June review
+- After A/B/C ("follow the institutions") all failed (D-048, D-049, D-050 results 2026-12-20..25), the user
+  chose K3 from the 2026-12-18 review's domestic track (2026-12-25) and approved the rule 2026-12-27.
+- The KRX data has no KOSPI 200 member history, so additions are estimated (data/kr_k200.py): KOSPI common
+  stocks ranked by average market value from May 1 of Y-1 to April 30 of Y (at least 60 sessions); a
+  candidate ranks within 200 in Y and was ranked beyond 200 in Y-1 (no rank in Y-1: left out, as a new
+  listing may already have joined). Sector rules and buffers are not modelled.
+- Events: `k200_entry` on the first session of May (value = rank), `k200_exit` on the session before the
+  second Thursday of June. Only the June review is used (the history of December reviews is unsure).
+- Rule (strategies/k200.py): buy candidates with rank <= max_rank (160) at the next open, best rank first,
+  10 slots of 10%, rest in KODEX 200; sell everything at the open of the second Thursday of June.
+- Policy k200_entry_v1: costs and splits as BLOCK5-KR (round trip ~0.43%); the KRTOP300 holdout was read by
+  D-039, so this rule is judged on 2011-2019 and forward paper trading. Neighbours max_rank 140/180.
+- Known engine limit (all Korean rules): a stock delisted while held stays at its last close.

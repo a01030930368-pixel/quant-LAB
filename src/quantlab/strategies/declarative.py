@@ -196,6 +196,12 @@ def validate_rules(rules: dict, symbols: list[str], rebalance: str) -> list[str]
         if rebalance != "daily":
             errs.append("block rules are judged every session: execution.rebalance must be daily")
         errs += validate_block(rules["block"], symbols)
+    elif "k200" in rules:
+        from quantlab.strategies.k200 import validate_k200
+
+        if rebalance != "daily":
+            errs.append("k200 rules are judged every session: execution.rebalance must be daily")
+        errs += validate_k200(rules["k200"], symbols)
     elif "f13" in rules:
         from quantlab.strategies.f13 import validate_f13
 
@@ -225,7 +231,7 @@ def validate_rules(rules: dict, symbols: list[str], rebalance: str) -> list[str]
         if set(rules.get("cash", {})) - set(symbols):
             errs.append("rules.cash uses symbols outside the universe")
     else:
-        errs.append("declarative rules need 'signal' (conditional), 'rank', 'entry_exit', 'combo', 'stock_combo', 'insider', 'earnings', 'lowvol', 'topcap', 'block', 'f13', 'value', 'pairs' or 'calendar'")
+        errs.append("declarative rules need 'signal' (conditional), 'rank', 'entry_exit', 'combo', 'stock_combo', 'insider', 'earnings', 'lowvol', 'topcap', 'block', 'f13', 'k200', 'value', 'pairs' or 'calendar'")
     return errs
 
 

@@ -12,7 +12,14 @@ import json
 import pandas as pd
 
 from quantlab.core.hashing import file_sha256, stable_hash
-from quantlab.data import dart_block, dart_open, index_dataset, kr_stocks, krx_open
+from quantlab.data import (
+    dart_block,
+    dart_open,
+    index_dataset,
+    kr_k200,
+    kr_stocks,
+    krx_open,
+)
 
 PROCESSING_VERSION = 1
 INDEX = "KRTOP300"
@@ -25,7 +32,7 @@ EVENT_COLUMNS = dart_open.EVENT_COLUMNS
 
 
 def build(store, base_version: str, root, start: str, say=None, dart: bool = False,
-          caps: bool = False, block: bool = False) -> tuple[str, dict]:
+          caps: bool = False, block: bool = False, k200: bool = False) -> tuple[str, dict]:
     say = say or (lambda s: None)
     base, base_manifest = store.load_dataset(base_version)
     sessions = base.calendar[base.calendar >= pd.Timestamp(start)]
@@ -41,6 +48,8 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
         inputs["caps"] = 1
     if block:
         inputs["block"] = dart_block.inputs(root)
+    if k200:  # likely KOSPI 200 additions, from the same snapshots (D-051)
+        inputs["k200"] = [kr_k200.MIN_DAYS, kr_k200.MAX_RANK, kr_k200.PREV_RANK]
     version = stable_hash(inputs)
     done = store.proc_dir / version[:16] / "manifest.json"
     if done.exists():
@@ -131,6 +140,23 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
             events = pd.concat([events, block_ev], ignore_index=True) if len(events) else block_ev
             events["known"] = pd.to_datetime(events["known"])
             events = events.sort_values(["known", "symbol", "kind"], kind="stable").reset_index(drop=True)
+    k200_counts = None
+    if k200:
+        say("코스피200 편입 후보 정리 중")
+        k_ev, k200_counts = kr_k200.events(snaps, sessions)
+        k200_counts["members_among_entries"] = int(sum(
+            1 for _, r in k_ev[k_ev["kind"] == kr_k200.ENTRY].iterrows()
+            if r["symbol"] in members.columns and bool(members[r["symbol"]].reindex([r["known"]]).fillna(False).iloc[0])))
+        if not k200_counts["years"]:
+            fatal.append("KOSPI 200: no review year with a ranking for the year before (data too short?)")
+        elif k200_counts["first_year"] > 2011:
+            fatal.append(f"KOSPI 200: first review year {k200_counts['first_year']}: no history for 2011-2019")
+        elif not k200_counts["entries"]:
+            fatal.append("KOSPI 200: no likely additions in any year (market column or ranking failed?)")
+        if len(k_ev):
+            events = pd.concat([events, k_ev], ignore_index=True) if len(events) else k_ev
+            events["known"] = pd.to_datetime(events["known"])
+            events = events.sort_values(["known", "symbol", "kind"], kind="stable").reset_index(drop=True)
     events.to_parquet(out / "events.parquet", index=False)
     manifest = {"dataset_version": version, "processing_version": PROCESSING_VERSION, "kind": "index",
                 "index": INDEX, "inputs": inputs, "symbols": base_manifest["symbols"], "base_dataset": base_version,
@@ -139,7 +165,7 @@ def build(store, base_version: str, root, start: str, say=None, dart: bool = Fal
                 "sessions": [str(sessions[0].date()), str(sessions[-1].date())], "coverage": cov,
                 "price_counts": counts, "names": {c: str(n) for c, n in names.items()},
                 "missing_sessions": {m: len(v) for m, v in missing.items()},
-                "basket_corr_benchmark": corr, "dart": dart_counts, "block": block_counts,
+                "basket_corr_benchmark": corr, "dart": dart_counts, "block": block_counts, "k200": k200_counts,
                 "qc_fatal": fatal, "qc_warnings": warnings}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False, default=str),
                                        encoding="utf-8")

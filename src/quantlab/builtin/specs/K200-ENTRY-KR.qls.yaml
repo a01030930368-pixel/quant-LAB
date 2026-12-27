@@ -1,0 +1,52 @@
+# Buy likely KOSPI 200 additions before the June review (D-051). After the "follow the institutions"
+# strategies failed, the user chose K3 (2026-12-25) from the project review's domestic track and approved
+# this rule 2026-12-27 before it was run, by Claude or the app; two neighbours are fixed with it (policy
+# k200_entry_v1). Korean stock prices of 2010-2026 were seen by earlier work (AUTO-KRSTK, AUTO-KRDART,
+# BLOCK5-KR; D-039 read the 2020+ holdout); none of those rules used index reviews.
+spec_version: 1
+strategy:
+  id: K200-ENTRY-KR
+  version: 1.0.0
+  name: 코스피200 6월 편입 후보 미리 사기 (5월 초 매수, 6월 둘째 목요일 매도)
+  type: event
+  author: claude
+  parent: null
+  derived_after_holdout_view: false
+hypothesis:
+  class: theory
+  economic_rationale: >
+    Index funds and ETFs tracking KOSPI 200 must buy every added stock at the close of the day before the
+    change takes effect, whatever its price; studies of index additions in Korea and elsewhere find prices
+    rise from before the announcement to that day and give part of it back afterwards. The exchange ranks
+    stocks by average market value over the year to April, so likely additions can be estimated at the
+    start of May. The rule buys them then and sells at the open of the second Thursday of June, before the
+    funds' buying at that day's close.
+  expected_risks:
+    - the member history is not in the data; candidates are estimated from the ranking alone, so some will
+      not be added (sector rules, buffers) and some were already members
+    - other traders front-run the same additions, so the gain may be priced in by May
+    - few stocks a year: about 50-90 trades in 2011-2019
+  falsification: >
+    Net Sharpe not above KODEX 200 buy-and-hold with block-bootstrap p < 0.10, or max drawdown above 80%
+    of KODEX 200's; or one of the neighbours (max rank 140 or 180) with a Sharpe below KODEX 200's.
+    Trade level: mean return over KODEX 200 held for the same days at or below the 0.43% round trip.
+universe:
+  market: KR_STOCK
+  index: KRTOP300
+  symbols: ["069500"]
+  frequency: daily
+rules:
+  kind: declarative
+  k200:
+    slots: 10
+    park: "069500"
+execution:
+  signal_time: close
+  fill: next_open
+  rebalance: daily
+parameters:
+  max_rank: {default: 160}
+benchmark: "069500_buy_and_hold"
+costs: {one_way_bps: 22}   # informational; the validation policy's costs are binding
+validation:
+  policy: k200_entry_v1
