@@ -784,3 +784,23 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
   fewer than half of the members have statements.
 - The strategy reuses the VALQ machinery (valueq.panels_for) with KR fact kinds. Development window
   2016-04..2019; the KR holdout from 2020 is already spent, so a pass goes to forward paper trading.
+
+## D-053 · 2026-12-28 · ETFGAP-KR: Korean ETFs bought below NAV, sold when the gap closes
+- After K1, K3, K4 and the US "follow the institutions" rules failed, the user asked for a different kind of
+  idea (2026-12-28) and chose ETF discounts to NAV over asset allocation and an IPO forward log; the rule was
+  approved the same day before any run.
+- Data: KRX Open API ETF daily trading (etp/etf_bydd_trd, data/krx_etf.py), one snapshot of every ETF per
+  session with its NAV; the user applied for the service. The layout comes from the krx-rs crate and was not
+  checked against the official page. The build stops when no NAV column arrives or when NAV changes do not
+  follow same-session price changes (pooled correlation below 0.9): a NAV a day late would turn the gap
+  into yesterday's return and the rule into a reversal rule.
+- KRETF (data/etf_dataset.py): ETFs whose names or index names never match a foreign, commodity, currency,
+  REIT (FOREIGN) or leveraged/inverse (GEARED) keyword, minus the base dataset's symbols; members on a
+  session trade with a NAV and a 20-session median traded value of at least 1억 won. Event `etf_gap`
+  (close / NAV - 1) every session for kept ETFs; |gap| > 10% is dropped as a bad row.
+- Rule: buy at the next open when gap <= -0.5% (deepest first, 10 slots of 10%); sell at the next open once
+  gap >= -0.1% or after 5 sessions; idle equity in KODEX 국고채3년 (114260; the short-bond ETF that has
+  history from 2012). Costs 1.5 bp + 10 bp slippage each way, no sales tax on ETFs.
+- Splits TRAIN 2012-2016, VALIDATION 2017-2021, holdout 2022 on (ETF NAVs were never used before). The trade
+  check (mean net per trade > 0, day-clustered t >= 2, neighbours 0.3% / 1.0% net positive) is judged before
+  the portfolio gates. Distributions are not in KRX prices, which works against the rule.

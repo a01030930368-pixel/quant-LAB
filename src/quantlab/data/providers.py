@@ -93,7 +93,7 @@ NAVER_URL = "https://fchart.stock.naver.com/sise.nhn"
 NAVER_CAP = 3000
 NAVER_RANGE_URL = "https://api.finance.naver.com/siseJson.naver"
 KRX_NAMES = {"069500": "KODEX 200", "122630": "KODEX 레버리지", "233740": "KODEX 코스닥150레버리지",
-             "252670": "KODEX 200선물인버스2X"}
+             "252670": "KODEX 200선물인버스2X", "114260": "KODEX 국고채3년"}
 NAVER_MAX_DAILY_MOVE = 0.35
 # 2x funds move twice their index, whose own daily limit is ±30% (KOSPI rose +17.9% on 2026-07-31).
 NAVER_LEVERAGE = {"122630": 2, "233740": 2, "252670": 2}

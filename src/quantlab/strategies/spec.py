@@ -111,7 +111,7 @@ def check_schema(spec: Any) -> list[str]:
 
         if un["index"] not in INDEXES:
             p.append(f"universe.index must be one of {list(INDEXES)}")
-    for block in ("insider", "earnings", "stock_combo", "lowvol", "topcap", "block", "value", "f13", "k200", "krvalue"):
+    for block in ("insider", "earnings", "stock_combo", "lowvol", "topcap", "block", "value", "f13", "k200", "krvalue", "etfgap"):
         if spec["rules"].get(block) is not None and "index" not in un:
             p.append(f"{block} rules trade an index's stocks: set universe.index")
     if un["frequency"] != "daily":
@@ -269,6 +269,10 @@ def load_spec(path: str | Path) -> LoadedSpec:
                 from quantlab.strategies.krvalue import KrValueStrategy
 
                 return KrValueStrategy(spec_id=sid, spec_version_str=ver, rules=rules, **params)
+            if "etfgap" in rules:
+                from quantlab.strategies.etfgap import EtfGapStrategy
+
+                return EtfGapStrategy(spec_id=sid, spec_version_str=ver, rules=rules, **params)
             if "k200" in rules:
                 from quantlab.strategies.k200 import IndexEntryStrategy
 

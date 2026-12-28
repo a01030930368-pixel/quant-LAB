@@ -1,0 +1,55 @@
+# Buy Korean ETFs trading below their NAV, sell when the gap closes (D-053). After K1/K3/K4 and the US
+# "follow the institutions" rules failed, the user asked for a different kind of idea (2026-12-28) and chose
+# this one on a decision card; the rule was approved 2026-12-28 before it was run, by Claude or the app.
+# ETF closes and NAVs were not used by earlier work, so the holdout (2022 on) is unread.
+spec_version: 1
+strategy:
+  id: ETFGAP-KR
+  version: 1.0.0
+  name: NAV보다 싸게 거래되는 국내 ETF 사서 차이 좁혀지면 팔기
+  type: event
+  author: claude
+  parent: null
+  derived_after_holdout_view: false
+hypothesis:
+  class: theory
+  economic_rationale: >
+    An ETF's liquidity providers and authorised participants keep its price near the value of its basket
+    (NAV) by creating and redeeming units, but in small or quiet ETFs, and on days of heavy one-sided
+    selling, the close can sit below NAV for a while. The basket's value is known, so a discount is a
+    mispricing that arbitrage tends to close within days. Korean ETFs pay no securities transaction tax on
+    sales, so a round trip costs about a tenth of a stock's, which leaves room for small gaps. Only ETFs on
+    domestic stocks and bonds are used: a foreign ETF's NAV is struck on markets closed during Seoul's
+    session, so its gap at the close is mostly stale NAV.
+  expected_risks:
+    - the discount at the close is often gone by the next open, the first price the rule can trade at
+    - gaps sit in thin ETFs whose spreads cost more than the 0.10% slippage assumed
+    - the keyword list that drops foreign, commodity, currency and geared ETFs may miss some names
+    - distributions (분배금) are not in the prices, so trades held over an ex-date lose them
+  falsification: >
+    Trade level (judged first): mean net return per trade at or below zero, or a t-value below 2 with
+    trades entered on the same day merged; or either neighbour (min_gap 0.3% or 1.0%) with a mean net
+    return at or below zero. Portfolio: net Sharpe not above KODEX 200 buy-and-hold with block-bootstrap
+    p < 0.10.
+universe:
+  market: KR_ETF
+  index: KRETF
+  symbols: ["069500", "114260"]
+  frequency: daily
+rules:
+  kind: declarative
+  etfgap:
+    exit_gap: 0.001
+    max_hold: 5
+    slots: 10
+    park: "114260"
+execution:
+  signal_time: close
+  fill: next_open
+  rebalance: daily
+parameters:
+  min_gap: {default: 0.005}
+benchmark: "069500_buy_and_hold"
+costs: {one_way_bps: 11.5}   # informational; the validation policy's costs are binding
+validation:
+  policy: etf_gap_v1
