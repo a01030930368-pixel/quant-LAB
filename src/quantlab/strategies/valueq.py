@@ -76,6 +76,11 @@ def _latest(ev, kind: str, col: dict, cal64: np.ndarray, T: int, N: int) -> tupl
 def build_panels(data) -> dict:
     """Book-to-market and gross profit to assets (sessions x index stocks), membership and close.
     Row t uses prices up to t and filings known by t only."""
+    return panels_for(data, FACT_KINDS)
+
+
+def panels_for(data, kinds: tuple[str, str, str, str]) -> dict:
+    """build_panels with the fact kinds (assets, equity, profit, float) named; "gpa" is profit / assets."""
     cal = data.calendar
     syms = [s for s in data.members.columns if s in data.frames] if data.members is not None else []
     T, N = len(cal), len(syms)
@@ -85,7 +90,7 @@ def build_panels(data) -> dict:
     for j, s in enumerate(syms):
         C[:, j] = _adjusted(data.values(s))[1]
     ev = data.events
-    ev = ev[ev["kind"].isin(FACT_KINDS)] if ev is not None and "kind" in ev and "period_end" in ev else None
+    ev = ev[ev["kind"].isin(kinds)] if ev is not None and "kind" in ev and "period_end" in ev else None
     p: dict[str, Any] = {"symbols": tuple(syms), "close": C}
     p["member"] = data.members.reindex(columns=syms).fillna(False).to_numpy(dtype=bool) if N else np.zeros((T, 0), bool)
     if ev is None or not len(ev):
@@ -93,11 +98,11 @@ def build_panels(data) -> dict:
         return p
     fresh = cal64[:, None] - np.timedelta64(STALE_DAYS, "D")
     got = {}
-    for k in FACT_KINDS:
+    for k in kinds:
         v, e = _latest(ev, k, col, cal64, T, N)
         v[~(e >= fresh)] = np.nan
         got[k] = (v, e)
-    fl, fl_end = got["fact_float"]
+    fl, fl_end = got[kinds[3]]
     # price at the float date: the last session on or before it (no price before the data starts)
     t_end = np.searchsorted(cal64, fl_end.ravel(), side="right").reshape(T, N) - 1
     ok = np.isfinite(fl) & (t_end >= 0)
@@ -106,7 +111,7 @@ def build_panels(data) -> dict:
     base[tt, jj] = C[t_end[tt, jj], jj]
     with np.errstate(invalid="ignore", divide="ignore"):
         mv = fl * C / base
-        eq, assets, gp = got["fact_equity"][0], got["fact_assets"][0], got["fact_gross_profit"][0]
+        assets, eq, gp = got[kinds[0]][0], got[kinds[1]][0], got[kinds[2]][0]
         bm = np.where((eq > 0) & (mv > 0), eq / mv, np.nan)
         gpa = np.where(assets > 0, gp / assets, np.nan)
     p["bm"], p["gpa"] = bm, gpa
@@ -131,10 +136,13 @@ class ValueQualityStrategy(LowVolStrategy):
         return {"strategy_id": self.strategy_id, "version": self.version, "params": self.params,
                 "rules": {"value": self.cfg}}
 
+    panels = staticmethod(build_panels)
+
     def _pick(self, view: MarketView) -> list[str]:
-        syms = view.panel_columns(build_panels)
-        bm, gpa = view.panel(build_panels, "bm"), view.panel(build_panels, "gpa")
-        ok = view.panel(build_panels, "member") & np.isfinite(bm) & np.isfinite(gpa) & np.isfinite(view.panel(build_panels, "close"))
+        b = self.panels
+        syms = view.panel_columns(b)
+        bm, gpa = view.panel(b, "bm"), view.panel(b, "gpa")
+        ok = view.panel(b, "member") & np.isfinite(bm) & np.isfinite(gpa) & np.isfinite(view.panel(b, "close"))
         idx = np.flatnonzero(ok)
         if len(idx) < self.top_n:
             return []

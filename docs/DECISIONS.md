@@ -764,3 +764,23 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
 - Policy k200_entry_v1: costs and splits as BLOCK5-KR (round trip ~0.43%); the KRTOP300 holdout was read by
   D-039, so this rule is judged on 2011-2019 and forward paper trading. Neighbours max_rank 140/180.
 - Known engine limit (all Korean rules): a stock delisted while held stays at its last close.
+
+## D-052 · 2026-12-28 · KRVALQ-KR: cheap and profitable Korean stocks, rebalanced four times a year
+- K3 (D-051) failed; the user chose K4 (value + profitability, held months, ISA-friendly) and approved the
+  rule 2026-12-28.
+- Rule: KRTOP300 members ranked on book-to-market (latest total equity ÷ market cap) plus operating income
+  ÷ total assets (latest annual report); top 20 at 5% each, negative equity excluded. Picks at the close of
+  the first session of Apr, Jun, Sep and Dec, filled at the next open. KR costs as in k200_entry_v1.
+  FAIL if Sharpe ≤ KODEX 200 or either neighbour (top 10 / top 40) is below KODEX 200.
+- Statements come from OpenDART fnlttMultiAcnt.json (data/dart_fin.py), up to 100 companies a call, from
+  business year 2015. Consolidated lines are used when a report has them, else separate. A line is known the
+  day after its receipt date (rcept_no's first 8 digits). Operating income is taken only from annual
+  reports (quarterly figures are not annual and would mix scales).
+- A period is asked once its filing deadline (45 days after a quarter, 90 after the year) has passed and
+  asked again until 60 days after it, to catch late filers; then it is final.
+- The response layout and account names (자산총계, 자본총계, 영업이익) are taken from OpenDartReader and
+  were not checked against the official page (unreachable from the build container). The dataset build stops
+  if no lines are kept, the first year is after 2015, or no operating income line exists, and warns when
+  fewer than half of the members have statements.
+- The strategy reuses the VALQ machinery (valueq.panels_for) with KR fact kinds. Development window
+  2016-04..2019; the KR holdout from 2020 is already spent, so a pass goes to forward paper trading.

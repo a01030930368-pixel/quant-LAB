@@ -100,14 +100,17 @@ class LowVolStrategy(Strategy):
         order = np.lexsort((np.array([syms[j] for j in idx]), vol[idx]))  # calmest first, then symbol
         return [syms[j] for j in idx[order[:self.top_n]]]
 
+    def _due(self, view: MarketView) -> bool:
+        """A pick day: the last session of one of the rule's months."""
+        return view.is_last_session_of_month() and view.now.month in self.cfg["months"]
+
     def on_bar(self, view: MarketView):
         w = PartialWeights()
         park = self.park_symbol
         if not self.started and park:
             w[park] = 1.0
         self.started = True
-        due = (view.is_last_session_of_month() and view.now.month in self.cfg["months"]) or not self.picked
-        if not due:
+        if not (self._due(view) or not self.picked):
             return w or None
         picks = self._pick(view)
         if not picks:
