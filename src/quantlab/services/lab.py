@@ -320,7 +320,7 @@ class Lab:
     def needs_sec_email(self, spec_path: str | Path) -> bool:
         spec = yaml.safe_load(Path(spec_path).read_text(encoding="utf-8"))
         un = spec.get("universe") or {}
-        return "index" in un and un["index"] != "KRTOP300" and self.sec_email() is None
+        return "index" in un and un["index"] not in ("KRTOP300", "KRETF") and self.sec_email() is None
 
     def ensure_index_dataset(self, base_version: str, start: str, say=None, refresh: bool = False,
                              today: str | None = None, facts: bool = False, f13: bool = False,
@@ -426,6 +426,27 @@ class Lab:
             say("품질 검사 치명 항목이 있습니다. 결과는 INVALID로 처리됩니다.")
         return version
 
+    def ensure_etf_dataset(self, base_version: str, start: str, say=None, today=None) -> str:
+        """Korean ETFs with their NAV (KRETF, D-053) on top of `base_version`: downloads the exchange's ETF
+        snapshots not stored yet (KRX Open API, the user's key with the ETF service), then builds or reuses."""
+        from quantlab.data import etf_dataset, kr_dataset, krx_etf
+
+        say = say or (lambda s: None)
+        key = providers.get_api_key("krx")
+        if not key:
+            raise RuntimeError("ETF 자료를 받으려면 KRX Open API 인증키가 필요합니다. "
+                               "설정 화면의 'KRX Open API 키'에 넣어 주세요.")
+        end = kr_dataset.latest_day(today)
+        got = krx_etf.download(self.ws.root, key, end, start=max(start, krx_etf.FIRST_DAY), say=say, today=today)
+        left = len(krx_etf.missing_sessions(self.ws.root, start, end))
+        if left > etf_dataset.MAX_MISSING_SHARE * 4000:
+            raise RuntimeError(f"한국거래소 ETF 자료를 아직 {left}거래일치 더 받아야 합니다"
+                               f"{' (하루 호출 한도)' if got['stopped'] else ''}. 다음 실행 때 이어서 받습니다.")
+        version, manifest = etf_dataset.build(self.data, base_version, self.ws.root, start, say)
+        if manifest["qc_fatal"]:
+            say("품질 검사 치명 항목이 있습니다. 결과는 INVALID로 처리됩니다.")
+        return version
+
     def ipo_study(self, say=None, today=None, krx_session=None, dart_session=None) -> tuple[Path, str]:
         """Korean IPOs from 2015 (D-042): offer price from OpenDART against the first day's open and close
         in the exchange's snapshots. Writes exports/IPO-<date>/ and returns the folder and a summary."""
@@ -471,6 +492,8 @@ class Lab:
     def ensure_spec_dataset(self, loaded: LoadedSpec, policy: dict, say=None, today: str | None = None) -> str:
         symbols, start = loaded.spec["universe"]["symbols"], policy["splits"]["train"][0]
         base = self.ensure_dataset(symbols, start, say)
+        if loaded.spec["universe"].get("index") == "KRETF":
+            return self.ensure_etf_dataset(base, start, say, today=today)
         if loaded.spec["universe"].get("index") == "KRTOP300":
             catalog = (loaded.spec["rules"].get("stock_combo") or {}).get("catalog")
             return self.ensure_kr_dataset(base, start, say, dart=catalog == 6, caps="topcap" in loaded.spec["rules"],
