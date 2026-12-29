@@ -804,3 +804,18 @@ below its own 200-day average, held 5 sessions (t 3.3-3.7, about 150 trades in 2
 - Splits TRAIN 2012-2016, VALIDATION 2017-2021, holdout 2022 on (ETF NAVs were never used before). The trade
   check (mean net per trade > 0, day-clustered t >= 2, neighbours 0.3% / 1.0% net positive) is judged before
   the portfolio gates. Distributions are not in KRX prices, which works against the rule.
+
+## D-054 · 2026-12-30 · OVN-LOW-KR: Korean stocks with the weakest overnight returns, monthly
+- ETFGAP-KR (D-053) failed: its trade gains came from 2020 alone and idle-equity resizing cost about 40% of
+  all costs. The user asked Claude to find another way to make money; Claude proposed this rule from two
+  Korean studies (Cheon 2020, KSE 1998-2018: top minus bottom decile of mean close-to-open return -1.6% a
+  month, t = -2.4; Cheon 2023, KOSPI 1990-2021: -1.0%, t = -2.1, persisting for months) and the user
+  approved it 2026-12-30 before any run. Rejected with it: year-end dividend capture (dividend tax 15.4%
+  for individuals; record dates moved from 2024) and holding KODEX 200 overnight only (daily costs; index
+  timing, which the user excludes).
+- Rule (strategies/overnight.py, a LowVolStrategy with another score): at the close of each month's last
+  session, KRTOP300 members ranked by the mean of open / previous close - 1 over the last 20 sessions
+  (adjusted; at least 15 present); the 30 lowest held at 1/30 from the next open. Neighbours top 20 / 50.
+- Policy ovn_low_kr_v1: KR stock costs, TRAIN 2010-2015, VALIDATION 2016-2019; the KRTOP300 holdout was
+  read by D-039, so a pass goes to forward paper trading. The studies' spread is long-short and strongest
+  in small volatile stocks; this rule holds the long side of large ones only.
