@@ -1,0 +1,51 @@
+# Korean stocks that rose least overnight, held a month (D-054). After K1-K4 and ETFGAP-KR failed, the
+# user asked Claude to find another way to make money (2026-12-30); Claude proposed this rule from two
+# Korean studies and the user approved it the same day before it was run, by Claude or the app. Korean
+# stock prices of 2010-2026 were seen by earlier work (AUTO-KRSTK, AUTO-KRDART, TOPCAP-KR, KRVALQ-KR; D-039
+# read the 2020+ holdout); none of those rules used overnight returns.
+spec_version: 1
+strategy:
+  id: OVN-LOW-KR
+  version: 1.0.0
+  name: 밤사이 덜 오른 한국 주식 30개 (매달 교체)
+  type: rotation
+  author: claude
+  parent: null
+  derived_after_holdout_view: false
+hypothesis:
+  class: theory
+  economic_rationale: >
+    Individual investors, who dominate Korean trading, place many orders before the open, so attention and
+    optimism show up as overnight (close-to-open) gains, which later reverse. Cheon (2020, KSE 1998-2018)
+    finds the top decile of average close-to-open returns trails the bottom decile by about 1.6% a month
+    (value-weighted, t = -2.4); Cheon (2023, KOSPI 1990-2021) finds -1.0% a month (t = -2.1), strongest
+    among volatile stocks, and that the pattern lasts several months. The rule holds the long side only:
+    the members with the weakest overnight returns over the last month.
+  expected_risks:
+    - the studies' spread is long-short and mostly in small, volatile stocks; KRTOP300 holds larger ones
+    - the long side alone may earn little over the market, and monthly turnover costs about 0.43% a round trip
+    - weak overnight returns can mean bad news that keeps coming
+  falsification: >
+    Net Sharpe not above KODEX 200 buy-and-hold with block-bootstrap p < 0.10, or max drawdown above 80%
+    of KODEX 200's; or one of the neighbours (top 20 or 50) with a Sharpe below KODEX 200's.
+universe:
+  market: KR_STOCK
+  index: KRTOP300
+  symbols: ["069500"]
+  frequency: daily
+rules:
+  kind: declarative
+  overnight:
+    months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    window: 20
+    park: "069500"
+execution:
+  signal_time: close
+  fill: next_open
+  rebalance: daily
+parameters:
+  top_n: {default: 30}
+benchmark: "069500_buy_and_hold"
+costs: {one_way_bps: 22}   # informational; the validation policy's costs are binding
+validation:
+  policy: ovn_low_kr_v1

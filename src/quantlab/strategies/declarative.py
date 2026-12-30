@@ -202,6 +202,12 @@ def validate_rules(rules: dict, symbols: list[str], rebalance: str) -> list[str]
         if rebalance != "daily":
             errs.append("krvalue rules are judged every session: execution.rebalance must be daily")
         errs += validate_krvalue(rules["krvalue"], symbols)
+    elif "overnight" in rules:
+        from quantlab.strategies.overnight import validate_overnight
+
+        if rebalance != "daily":
+            errs.append("overnight rules are judged every session: execution.rebalance must be daily")
+        errs += validate_overnight(rules["overnight"], symbols)
     elif "etfgap" in rules:
         from quantlab.strategies.etfgap import validate_etfgap
 
@@ -243,7 +249,7 @@ def validate_rules(rules: dict, symbols: list[str], rebalance: str) -> list[str]
         if set(rules.get("cash", {})) - set(symbols):
             errs.append("rules.cash uses symbols outside the universe")
     else:
-        errs.append("declarative rules need 'signal' (conditional), 'rank', 'entry_exit', 'combo', 'stock_combo', 'insider', 'earnings', 'lowvol', 'topcap', 'block', 'f13', 'k200', 'krvalue', 'etfgap', 'value', 'pairs' or 'calendar'")
+        errs.append("declarative rules need 'signal' (conditional), 'rank', 'entry_exit', 'combo', 'stock_combo', 'insider', 'earnings', 'lowvol', 'topcap', 'block', 'f13', 'k200', 'krvalue', 'etfgap', 'overnight', 'value', 'pairs' or 'calendar'")
     return errs
 
 
