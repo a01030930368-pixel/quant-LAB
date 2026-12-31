@@ -285,7 +285,14 @@ class Lab:
             if needs_key and not key:
                 raise RuntimeError(f"{s} 가격 자료가 없습니다. 먼저 Tiingo API 키를 저장하세요.")
             say(f"{s} 가격 받는 중")
-            self.fetch([s], start)
+            covered = recs and (got is None or str(got) <= str(start))
+            try:
+                self.fetch([s], start)
+            except providers.ProviderError as e:
+                if not covered:
+                    raise
+                # the source refused today; the stored prices still cover this span (the last days may be missing)
+                say(f"{s} 가격을 새로 받지 못해 저장된 자료를 씁니다 ({recs[-1]['fetched_at'][:8]} 받음): {e}")
         say("데이터셋 만드는 중")
         version, manifest = self.build_dataset(symbols)
         if manifest["qc_fatal"]:

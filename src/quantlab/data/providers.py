@@ -88,6 +88,10 @@ def fetch_tiingo(symbol: str, start: str, end: str | None = None, api_key: str |
 # --- Naver Finance (KRX) ----------------------------------------------------------
 # Korean listings are 6-character codes (e.g. 122630 KODEX 레버리지); Tiingo does not carry them.
 NAVER_URL = "https://fchart.stock.naver.com/sise.nhn"
+# a full browser header: Naver started refusing the bare "Mozilla/5.0" with HTTP 403 (2026-12-31)
+NAVER_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                               "Chrome/124.0 Safari/537.36",
+                 "Referer": "https://finance.naver.com/", "Accept": "*/*"}
 # The chart above returns at most NAVER_CAP sessions however many are asked for (seen 2026-10-23: KODEX 200
 # from 2014-07-30 only); older sessions come from the dated price list below (D-040).
 NAVER_CAP = 3000
@@ -184,7 +188,7 @@ def _naver_older(http, symbol: str, start: str, before: pd.Timestamp, timeout: f
     resp = http.get(NAVER_RANGE_URL, params={"symbol": symbol, "requestType": 1, "timeframe": "day",
                                              "startTime": f"{pd.Timestamp(start):%Y%m%d}",
                                              "endTime": f"{before:%Y%m%d}"},
-                    headers={"User-Agent": "Mozilla/5.0"}, timeout=timeout)
+                    headers=NAVER_HEADERS, timeout=timeout)
     if resp.status_code != 200:
         raise ProviderError(f"Naver {symbol} (older prices): HTTP {resp.status_code}: {resp.text[:200]}")
     return parse_naver_range(resp.content.decode(resp.encoding or "euc-kr", errors="replace")), resp.content
@@ -199,9 +203,17 @@ def fetch_naver(symbol: str, start: str, end: str | None = None, session=None,
 
     http = session or requests
     resp = http.get(NAVER_URL, params={"symbol": symbol, "timeframe": "day", "count": 10000, "requestType": 0},
-                    headers={"User-Agent": "Mozilla/5.0"}, timeout=timeout)
+                    headers=NAVER_HEADERS, timeout=timeout)
     if resp.status_code != 200:
-        raise ProviderError(f"Naver {symbol}: HTTP {resp.status_code}: {resp.text[:200]}")
+        # the chart host refused: the dated list (another host) carries the same daily prices
+        try:
+            frame, raw = _naver_older(http, symbol, start, pd.Timestamp(end or pd.Timestamp.now().date()), timeout)
+        except ProviderError as e:
+            raise ProviderError(f"Naver {symbol}: HTTP {resp.status_code}: {resp.text[:200]} ({e})") from None
+        if frame.empty:
+            raise ProviderError(f"Naver {symbol}: HTTP {resp.status_code}: {resp.text[:200]}")
+        frame = naver_splits(frame, symbol).loc[pd.Timestamp(start):]
+        return (frame.loc[: pd.Timestamp(end)] if end else frame), raw
     text = resp.content.decode(resp.encoding or "euc-kr", errors="replace")
     frame = parse_naver(text)
     if frame.empty:
